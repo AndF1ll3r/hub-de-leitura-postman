@@ -1,0 +1,533 @@
+{
+  "info": {
+    "name": "Hub de Leitura — Catálogo de Livros",
+    "description": "Execute a coleção em ordem contra a API local com dados iniciais. O fluxo usa um livro temporário.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Login administrativo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"catalogToken\", \"\");",
+              "pm.variables.set(\"bookId\", \"\");",
+              "const id = pm.variables.replaceIn(\"{{$guid}}\");",
+              "pm.variables.set(\"bookTitle\", \"Livro de teste \" + id);",
+              "pm.variables.set(\"updatedTitle\", \"Livro atualizado \" + id);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.isAdmin).to.equal(true);",
+              "  pm.expect(body.token).to.be.a(\"string\").and.not.empty;",
+              "  pm.variables.set(\"catalogToken\", body.token.replace(/^Bearer\\s+/i, \"\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Lista o catálogo com limite",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books?limit=2",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.books).to.be.an(\"array\").with.lengthOf(2);",
+              "  pm.expect(body.pagination.limit).to.equal(2);",
+              "  body.books.forEach(book => {",
+              "    pm.expect(book.id).to.be.a(\"number\");",
+              "    pm.expect(book.title).to.be.a(\"string\").and.not.empty;",
+              "  });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Filtra o catálogo por categoria",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books?category=Fantasia",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.books).to.be.an(\"array\").and.not.empty;",
+              "  body.books.forEach(book => pm.expect(book.category).to.equal(\"Fantasia\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Rejeita ID inválido",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/id-invalido",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.message).to.equal(\"ID do livro inválido.\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Rejeita cadastro sem título",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"author\": \"Autor de teste\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.field).to.equal(\"title\");",
+              "  pm.expect(body.message).to.be.a(\"string\").and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Cadastra um livro temporário",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"{{bookTitle}}\",\n  \"author\": \"Autor de teste\",\n  \"category\": \"Fantasia\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.message).to.equal(\"Livro criado com sucesso.\");",
+              "  pm.expect(body.book.id).to.be.a(\"number\").and.greaterThan(0);",
+              "  pm.expect(body.book.title).to.equal(pm.variables.get(\"bookTitle\"));",
+              "  pm.expect(body.book.author).to.equal(\"Autor de teste\");",
+              "  pm.variables.set(\"bookId\", String(body.book.id));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Consulta o livro criado",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/{{bookId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[1-9][0-9]*$/.test(pm.variables.get(\"bookId\") || \"\")) {",
+              "  throw new Error(\"Execute o cadastro do livro de teste antes desta requisição.\");",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.book.id).to.equal(Number(pm.variables.get(\"bookId\")));",
+              "  pm.expect(body.book.title).to.equal(pm.variables.get(\"bookTitle\"));",
+              "  pm.expect(body.book.category).to.equal(\"Fantasia\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 · Atualiza o livro de teste",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/{{bookId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"{{updatedTitle}}\",\n  \"author\": \"Autor de teste\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[1-9][0-9]*$/.test(pm.variables.get(\"bookId\") || \"\")) {",
+              "  throw new Error(\"Execute o cadastro do livro de teste antes desta requisição.\");",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.message).to.equal(\"Livro atualizado com sucesso.\");",
+              "  pm.expect(body.bookId).to.equal(Number(pm.variables.get(\"bookId\")));",
+              "  pm.expect(body.updatedFields).to.include(\"title\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 · Confirma que a atualização foi gravada",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/{{bookId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[1-9][0-9]*$/.test(pm.variables.get(\"bookId\") || \"\")) {",
+              "  throw new Error(\"Execute o cadastro do livro de teste antes desta requisição.\");",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.book.id).to.equal(Number(pm.variables.get(\"bookId\")));",
+              "  pm.expect(body.book.title).to.equal(pm.variables.get(\"updatedTitle\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 · Exclui o livro temporário",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/{{bookId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{catalogToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[1-9][0-9]*$/.test(pm.variables.get(\"bookId\") || \"\")) {",
+              "  throw new Error(\"Execute o cadastro do livro de teste antes desta requisição.\");",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.message).to.equal(\"Livro deletado com sucesso.\");",
+              "  pm.expect(body.deletedBook.id).to.equal(Number(pm.variables.get(\"bookId\")));",
+              "  pm.expect(body.deletedBook.title).to.equal(pm.variables.get(\"updatedTitle\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 · Confirma que o livro removido retorna 404",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/books/{{bookId}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[1-9][0-9]*$/.test(pm.variables.get(\"bookId\") || \"\")) {",
+              "  throw new Error(\"Execute o cadastro do livro de teste antes desta requisição.\");",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Regra de negócio\", () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.message).to.equal(\"Livro não encontrado.\");",
+              "  pm.expect(body.bookId).to.equal(Number(pm.variables.get(\"bookId\")));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
